@@ -1,0 +1,443 @@
+% my: the style of my exercise solutions. LuaLaTeX only.
+%
+% Fonts, page layout and theorem setup; the exercise and note environments and
+% their page-break rules; subexercises, sidediagram, headalign, compact lists;
+% the proof vocabulary (\hence, \proveltr, \aside, \wrap, starred \iff, ...).
+% The category-theory notation is in my-categories.
+%
+% TeX finds the packages of this directory through a link from its personal
+% tree, ~/texmf/tex/latex/latex-mex; ./install.sh makes the link.
+%
+% A change in the length of an exercise takes a second run to show in the page
+% breaks, and a popup whose link moves to another page takes three runs to
+% settle.
+\NeedsTeXFormat{LaTeX2e}[2021-06-01]
+\ProvidesPackage{my}[2026/12/03 Exercise solutions: style and layout]
+\RequirePackage{iftex}
+\RequireLuaTeX
+\RequirePackage{amsmath, amssymb, amsthm, mathtools}
+\RequirePackage{fontspec}
+\RequirePackage{unicode-math}
+\RequirePackage{hyperref}
+\RequirePackage{cleveref}
+\RequirePackage{enumitem}
+\RequirePackage{xpatch}
+\RequirePackage{adjustbox}
+\RequirePackage{pifont}
+\RequirePackage{proofpopup}
+% pdfbase (loaded by ocgx2) re-boxes \box255 at its natural depth, so \@makecol
+% subtracts the whole depth of a page's last box instead of at most \maxdepth,
+% and a page ending in a deep box (a minipage[t], so also a sidediagram)
+% overhangs the bottom margin. This restores the depth limit. It goes through an
+% internal macro of pdfbase, so it warns if a new version has dropped it.
+\ifcsname pbs_makecol_orig:\endcsname
+  \expandafter\let\expandafter\pbs@makecol@orig\csname pbs_makecol_orig:\endcsname
+  \expandafter\def\csname pbs_makecol_orig:\endcsname{%
+    \setbox\@cclv\vbox{\boxmaxdepth\@maxdepth \unvbox\@cclv}%
+    \pbs@makecol@orig}
+\else
+  \PackageWarningNoLine{my}{pdfbase has no pbs_makecol_orig: any more,\MessageBreak
+    so a page ending in a sidediagram may overhang\MessageBreak
+    the bottom margin}
+\fi
+\newcommand{\cmark}[0]{\ding{51}}
+\newcommand{\xmark}[0]{\ding{55}}
+\RequirePackage[margin=0.6in]{geometry}
+\RequirePackage[svgnames]{xcolor}
+
+\RequirePackage{tikz-cd}
+
+\numberwithin{equation}{section}
+
+%\setmainfont{Libertinus Serif}
+\setmainfont{Gentium Plus}
+\setmathfont{STIX Two Math}[Scale=MatchLowercase]
+\setmathfont{Gentium Plus}[range=\mathup/{num}]
+%\setmainfont{TeX Gyre Pagella}
+%\setmathfont{TeX Gyre Pagella Math}
+
+% A proof right after a theorem-like environment is set off from it by the larger
+% of the theorem's space below (\topsep) and the proof's own space above (\topsep
+% again, plus \partopsep and \parskip). That's 9-10pt at the top level, but 18pt
+% inside subexercises, where \parskip is 5pt and enumitem's \trivlist replaces
+% amsthm's 6pt \topsep with the list's 10pt: more than a blank line, and more than
+% between the proof and the next lemma. So such a proof gets just the paragraph
+% separation plus \thmproofskip above it, unless a display or a list ending the
+% theorem needs more.
+% \@endtheorem is redefined before \newtheorem copies it into \endlemma etc., and
+% any paragraph between the theorem and the proof clears \if@afterthm. In an
+% exercise the proof starts in the heading (\@inlabel), where no space is added.
+\newlength{\thmproofskip}
+\setlength{\thmproofskip}{4pt plus 1pt minus 1pt}
+\newif\if@afterthm
+\newskip\@thmendskip
+\def\@endtheorem{%
+  \par\global\@thmendskip\lastskip
+  \endtrivlist\@endpefalse
+  \global\@afterthmtrue}
+\AddToHook{para/begin}{\global\@afterthmfalse}
+\newcommand*{\@tightproof}{%
+  \if@afterthm\if@inlabel\else
+    \vskip-\lastskip \vskip\@thmendskip % undo the space below the theorem
+    \@topsep\thmproofskip \advance\@topsep\parskip % what \item adds above
+  \fi\fi}
+\xpatchcmd{\proof}{\trivlist}{\trivlist\@tightproof}{}
+  {\errmessage{Failed to patch amsthm's proof environment}}
+
+\newtheorem{exercisebase}{}[section]
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}{Lemma}[section]
+\theoremstyle{remark}
+% The note environment further down wraps notebase. The counter is still called
+% note: the checkpoints that \include leaves in the chapters' .aux files set
+% every counter by name, and \includeonly replays them from earlier runs.
+\newcounter{note}[section]
+\renewcommand*{\thenote}{\thesection.\arabic{note}}
+\newtheorem{notebase}[note]{Note}
+
+\crefname{exercisebase}{exercise}{exercises}
+\crefname{notebase}{note}{notes}
+
+\renewcommand\qedsymbol{$\blacksquare$}
+
+\newcommand*{\fixminipageparskip}{\setlength{\parskip}{\parsep}}
+
+\newcommand*{\fixlastlist}{\vspace{-\baselineskip}}
+
+% Text on the left, diagram on the right, tops aligned. The diagram is measured
+% and the text gets the rest of the line, so no widths or \vspace nudges needed.
+% The diagram comes first: it's typeset into a box before the text, and it isn't
+% grabbed as an argument, so tikzcd can use plain &. Don't wrap it in \[ \];
+% end any setup lines before it (\tikzcdset etc.) with %.
+%   \begin{sidediagram}[<gap>]  <diagram>
+%   \sidetext                   <text>
+%   \end{sidediagram}
+% A minipage restarts the list nesting depth at 0, which would give lists in the
+% text first-level spacing and indent; the depth is saved and restored so they
+% keep the spacing of the surrounding level. The paragraph indent is kept the
+% same way, since a minipage sets it to zero.
+% The environment may open an exercise. The pending heading (the exercise number)
+% then starts the first line of the text, not the line the two boxes sit on, so
+% the text still runs from the left margin; that first paragraph isn't indented.
+\newsavebox{\sidediagbox}
+\newlength{\sidediaggap}
+\newcount\sidediaglistdepth
+\newdimen\sidediag@parindent
+\newbox\sidediag@labelbox
+\newif\ifsidediag@inlabel
+\NewDocumentEnvironment{sidediagram}{O{1em}}
+  {\par
+   \setlength{\sidediaggap}{#1}%
+   \sidediaglistdepth\@listdepth
+   \sidediag@parindent\parindent
+   \setbox\sidediagbox\hbox\bgroup\ignorespaces}
+  {\end{minipage}\hfill
+   \raisebox{\dimexpr\ht\strutbox-\height\relax}{\usebox{\sidediagbox}}%
+   \par}
+\newcommand*{\sidetext}{%
+  \unskip\egroup
+  \ifdim\dimexpr\wd\sidediagbox+\sidediaggap\relax>\linewidth
+    \PackageWarning{sidediagram}{Diagram wider than the line}%
+  \fi
+  % A label waiting for the next paragraph: one that takes up room in the line (a
+  % heading) is moved into the text; one that hangs in the margin (an \item's)
+  % stays with the outer line.
+  \sidediag@inlabelfalse
+  \if@inlabel
+    \sidediag@inlabeltrue
+    \ifdim\wd\@labels>\z@
+      \setbox\sidediag@labelbox\box\@labels
+      \global\@inlabelfalse
+    \fi
+  \fi
+  \noindent
+  \begin{minipage}[t]{\dimexpr\linewidth-\wd\sidediagbox-\sidediaggap\relax}
+  \@listdepth\sidediaglistdepth
+  \fixminipageparskip
+  \parindent\sidediag@parindent
+  \ifsidediag@inlabel
+    \everypar{\@minipagefalse{\setbox\z@\lastbox}%
+      \ifvoid\sidediag@labelbox\else\box\sidediag@labelbox\fi
+      \everypar{}}%
+  \fi}
+
+% Aligned rows that open an exercise or an \item, where align* would leave the
+% pending heading (the exercise number) or label on a line of its own above the
+% display. Here the rows are set as a block on the first line of the paragraph
+% instead, tops aligned as in sidediagram: the heading is level with the top of
+% the first row, so beside a tall first row (diagrams) it sits at the top, and
+% beside one of ordinary height it shares the baseline. The rows are written as
+% in align*. The block is centred in what the heading leaves of the line, and the
+% space below it is that of a display after a short line.
+% It's a box in a paragraph, not a display: \fixlastlist goes after the
+% environment, not into its last row (it has no effect inside align* either).
+\newsavebox{\headalignbox}
+\newenvironment{headalign}
+  {\par
+   \setbox\headalignbox\hbox\bgroup$\begin{aligned}[t]}
+  {\end{aligned}$\egroup
+   \noindent\hfil
+   \raisebox{\dimexpr\ht\strutbox-\height\relax}{\usebox{\headalignbox}}%
+   \parfillskip\z@ \@plus 1fil\par
+   \vskip\belowdisplayshortskip
+   \@endpetrue}
+
+% No page break within \exercisekeep of the start or of the end of an exercise,
+% so that an exercise never leaves just a few lines at the bottom of a page or
+% carries just a few over to the next one: the page ends early instead. 0pt
+% turns this off.
+% Those breaks have to be forbidden (penalty 10000), not merely discouraged: TeX
+% weighs a penalty against how far the page must stretch, and when a page has
+% almost nothing to stretch every early break is equally bad, so the last one
+% that fits wins whatever its penalty.
+% A callback looks at everything on its way to the page. In the material of an
+% exercise, which an attribute marks, it turns the penalties near either end into
+% 10000 and puts one before each glue there, since glue after a box is a place to
+% break as well. How close the end is isn't known while the lines go by, so each
+% exercise leaves a label in the .aux file: the number of its boxes (lines,
+% mostly) and the last of them after which a break is still fine. Hence a change
+% in the length of an exercise takes a second run to show, and LaTeX asks for it
+% with its usual `Label(s) may have changed' warning. (Typesetting the exercise
+% into a box first would tell at once, but floats have to be on the page proper.)
+\newcommand*{\exercisekeep}{5.5\baselineskip}
+\newattribute\exkeep@attr
+\newcount\exkeep@id
+\directlua{
+  exercisekeep = {}
+  local state = {}
+  local attr = luatexbase.attributes["exkeep@attr"]
+  local seen = luatexbase.new_attribute("exkeep@seen")
+  local HLIST, VLIST, RULE = node.id("hlist"), node.id("vlist"), node.id("rule")
+  local GLUE, KERN, PENALTY = node.id("glue"), node.id("kern"), node.id("penalty")
+  % keep is \exercisekeep in sp; cut and last are the previous run's label, or nil
+  function exercisekeep.start(id, keep, cut, last)
+    state[id] = { keep = keep, cut = cut, last = last,
+                  y = 0, bottom = 0, lowest = 0, boxes = 0, tops = {} }
+  end
+  % the label for the next run: a break after box number cut or a later one
+  % would carry less than keep over to the next page
+  function exercisekeep.finish(id)
+    local s = state[id]
+    local cut = s.boxes
+    for j = s.boxes, 1, -1 do
+      if s.lowest - s.tops[j] >= s.keep then break end
+      cut = j - 1
+    end
+    state[id] = nil
+    tex.sprint("{" .. cut .. "}{" .. s.boxes .. "}")
+  end
+  luatexbase.add_to_callback("buildpage_filter", function()
+    local first = tex.lists.contrib_head
+    local head, n, prev = first, first, nil
+    while n do
+      local nxt, id = n.next, n.id
+      local s = state[node.get_attribute(n, attr) or 0]
+      % what follows a page break comes by again: don't count it twice
+      if s and not node.get_attribute(n, seen) then
+        node.set_attribute(n, seen, 1)
+        if id == HLIST or id == VLIST or id == RULE then
+          s.boxes = s.boxes + 1
+          s.tops[s.boxes] = s.y
+          s.y = s.y + n.height + n.depth
+          s.bottom = s.y
+          if s.y > s.lowest then s.lowest = s.y end
+        elseif s.boxes > 0 then
+          % between two boxes of the exercise; a break here leaves s.bottom behind
+          if (not s.last or s.boxes < s.last)
+              and (s.bottom < s.keep or (s.cut and s.boxes >= s.cut)) then
+            if id == PENALTY then
+              if n.penalty < 10000 and n.penalty > -10000 then n.penalty = 10000 end
+            elseif id == GLUE and not (prev and (prev.id == GLUE or prev.id == PENALTY)) then
+              local p = node.new(PENALTY)
+              p.penalty = 10000
+              head = node.insert_before(head, n, p)
+            end
+          end
+          if id == GLUE then s.y = s.y + n.width elseif id == KERN then s.y = s.y + n.kern end
+        end
+      end
+      prev, n = n, nxt
+    end
+    if not (head == first) then tex.lists.contrib_head = head end
+  end, "exercisekeep")
+}
+% The previous run's label of the stretch named #1, as two Lua numbers.
+\newcommand*{\exkeep@last}[1]{%
+  \ifcsname r@exercisekeep@#1\endcsname
+    \expandafter\expandafter\expandafter\exkeep@last@
+      \csname r@exercisekeep@#1\endcsname
+  \else nil, nil\fi}
+\def\exkeep@last@#1#2{#1, #2}
+% What an environment does to have its text kept this way: \exkeep@new before
+% it opens anything, \exkeep@begin{<name>} where the text starts and
+% \exkeep@end{<name>} right after its last paragraph; the name is that of the
+% label.
+\newcommand*{\exkeep@new}{%
+  \global\advance\exkeep@id\@ne \edef\exkeep@this{\the\exkeep@id}}
+\newcommand*{\exkeep@begin}[1]{%
+  \exkeep@attr\exkeep@this\relax
+  \directlua{exercisekeep.start(\exkeep@this,
+    \number\dimexpr\exercisekeep\relax, \exkeep@last{#1})}}
+\newcommand*{\exkeep@end}[1]{%
+  \if@filesw
+    \immediate\write\@auxout{\string\newlabel{exercisekeep@#1}%
+      {\directlua{exercisekeep.finish(\exkeep@this)}}}%
+  \fi}
+\newcounter{exercise}
+\newenvironment{exercise}[0]
+  {\exkeep@new
+   \begin{exercisebase}\begin{proof}[\nopunct]%
+   \exkeep@begin{\theexercisebase}}
+  {\end{proof}%
+   \exkeep@end{\theexercisebase}%
+   \end{exercisebase}}
+% A note is kept the same way, so that its opening lines don't stay behind at
+% the bottom of a page, nor the section heading above them.
+\newenvironment{note}[0]
+  {\exkeep@new
+   \begin{notebase}%
+   \exkeep@begin{note\thenote}}
+  {\end{notebase}%
+   \exkeep@end{note\thenote}}
+
+% Smaller pieces that shouldn't be left hanging at a page break either. As with
+% \exercisekeep, these breaks are forbidden, not just discouraged.
+% - No line of a paragraph alone at the bottom or at the top of a page.
+%   (\@clubpenalty is what LaTeX resets \clubpenalty to after headings and items.)
+% - No break between a paragraph and the list it leads into.
+% - No break right after a lead-in: a paragraph that ends with a colon, or the
+%   opening paragraph of a list item if it's short, \leadinlines lines at most.
+%   The next item and the end of the list bring a penalty of their own, so the
+%   page can still break there; only what goes on in the same item is held.
+%   The colon is read off the space factor, which it leaves at 2000. A block set
+%   as a single line (a sidediagram, say) is no short opening: Lua looks for a
+%   box taller than three lines in the paragraph.
+\newcommand*{\leadinlines}{3}
+\clubpenalty\@M \@clubpenalty\@M \widowpenalty\@M \displaywidowpenalty\@M
+\setlist{beginpenalty=10000}
+\directlua{
+  local HLIST, VLIST = node.id("hlist"), node.id("vlist")
+  % prints 1 if the paragraph being built holds no box taller than `tall` (in
+  % sp), 0 otherwise
+  function leadinplain(tall)
+    local n = tex.nest[tex.nest.ptr].head
+    while n do
+      if (n.id == HLIST or n.id == VLIST) and n.height + n.depth > tall then
+        tex.sprint("0")
+        return
+      end
+      n = n.next
+    end
+    tex.sprint("1")
+  end
+}
+\newif\ifleadin@item
+\newif\ifleadin@colon
+\newif\ifleadin@plain
+\AddToHook{para/begin}{%
+  \if@inlabel \global\leadin@itemtrue \else \global\leadin@itemfalse \fi}
+\AddToHook{para/end}{%
+  \ifnum\spacefactor=2000 \global\leadin@colontrue \else \global\leadin@colonfalse \fi
+  \ifnum\directlua{leadinplain(\number\dimexpr 3\baselineskip\relax)}=\@ne
+    \global\leadin@plaintrue \else \global\leadin@plainfalse \fi}
+\AddToHook{para/after}{%
+  \ifleadin@colon
+    \nobreak
+  \else\ifleadin@item \ifleadin@plain
+    \ifnum\prevgraf>\leadinlines\relax \else \nobreak \fi
+  \fi\fi\fi
+  \global\leadin@itemfalse \global\leadin@colonfalse}
+
+% The parts of an exercise. The list ends the exercise, so its end sees to the
+% end mark, which would otherwise come on a line of its own below the list.
+% If the last part ends in running text, the mark goes into that paragraph, as
+% amsthm's \qedhere puts it: on the last line if there's room, on the next one
+% if not. Otherwise the part ends with a display, a nested list or a diagram, or
+% its text holds a block hanging more than a line below the baseline (an
+% aligned[t], say): no last line of text to share, so the mark keeps its own
+% line, which \fixlastlist moves up beside the last row. That move is blind; it
+% suits only ends that leave the right margin free.
+\directlua{
+  local visible = {}
+  for _, t in ipairs{"glyph", "hlist", "vlist", "rule", "disc", "math"} do
+    visible[node.id(t)] = true
+  end
+  local HLIST, VLIST = node.id("hlist"), node.id("vlist")
+  % prints 1 if the paragraph being built has something on its current line and
+  % no box reaching more than `deep` (in sp) below the baseline, 0 otherwise
+  function subexendsintext(deep)
+    local n, some = tex.nest[tex.nest.ptr].head, false
+    while n do
+      local id = n.id
+      if visible[id] then some = true end
+      if (id == HLIST or id == VLIST) and n.depth + n.shift > deep then
+        some = false
+        break
+      end
+      n = n.next
+    end
+    tex.sprint(some and "1" or "0")
+  end
+}
+\newif\ifsubex@qedhere
+\newenvironment{subexercises}[0]
+  {\leavevmode\begin{enumerate}[label = (\alph*), leftmargin=*, endpenalty=10000]}
+  {\global\subex@qedherefalse
+   \ifhmode
+     \ifnum\directlua{subexendsintext(\number\baselineskip)}=\@ne
+       \global\subex@qedheretrue
+     \fi
+   \fi
+   \ifsubex@qedhere \qedhere \fi
+   \end{enumerate}%
+   \ifsubex@qedhere \else \fixlastlist \fi}
+
+\newenvironment{itemizec}%
+  {\begin{itemize}[nosep, topsep=0pt, partopsep=0pt, leftmargin=*]}
+  {\end{itemize}}
+\newenvironment{enumeratec}%
+  {\begin{enumerate}[nosep, topsep=0pt, partopsep=0pt, leftmargin=*]}
+  {\end{enumerate}}
+
+\renewcommand{\theexercisebase}{\ifnum\value{subsection}>0 \thesubsection\else\thesection\fi.\arabic{exercisebase}}
+\renewcommand{\theHexercisebase}{\theHsubsection.\arabic{exercisebase}}
+
+\newcommand*{\proveltr}{\item[\fbox{$⇒$}]}
+\newcommand*{\provertl}{\item[\fbox{$⇐$}]}
+\newcommand{\xsRightarrow}[1]{\ensuremath{\xRightarrow{\scriptscriptstyle #1}}}
+\newcommand{\xsrightarrow}[1]{\ensuremath{\xrightarrow{\scriptscriptstyle #1}}}
+% \hence, \iff, \implies and \implied have a starred form taking a label that is
+% typeset above the arrow: \hence*{\cref{lemma:foo}}, \iff*{\cref{lemma:foo}}.
+% The label is set as text in script size, so \cref works in it; wrap math in
+% $...$. It's a star rather than \hence{...} because a brace group can
+% legitimately follow the arrow, as in `\iff {\sim} = {\sim}'`, and must not be
+% taken for a label.
+\NewDocumentCommand{\hence}{s}{\IfBooleanTF{#1}{\hence@labelled}{\; ⇝ \;}}
+\newcommand*{\hence@labelled}[1]{\; \overset{\text{#1}}{⇝} \;}
+\NewDocumentCommand{\kindarelated}{s}{\IfBooleanTF{#1}{\kindarelated@labelled}{\; ↭ \;}}
+\newcommand*{\kindarelated@labelled}[1]{\; \overset{\text{#1}}{↭} \;}
+\RenewDocumentCommand{\iff}{s}{\DOTSB\IfBooleanTF{#1}{\iff@labelled}{\;\Longleftrightarrow\;}}
+\newcommand*{\iff@labelled}[1]{\; \xLeftrightarrow{\text{#1}} \;}
+\RenewDocumentCommand{\implies}{s}{\DOTSB\IfBooleanTF{#1}{\implies@labelled}{\;\Longrightarrow\;}}
+\newcommand*{\implies@labelled}[1]{\; \xRightarrow{\text{#1}} \;}
+\NewDocumentCommand{\implied}{s}{\IfBooleanTF{#1}{\implied@labelled}{\Longleftarrow}}
+\newcommand*{\implied@labelled}[1]{\xLeftarrow{\text{#1}}}
+\newcommand*{\otherwise}{\enspace\text{otherwise}}
+\newcommand*{\textiso}{\ \text{iso}}
+\newcommand*{\singleton}{\{ \star \}}
+
+% \wrap breaks a chain after a relation and repeats the relation at the start of
+% the next row: `a \wrap{=} b`.
+% \aside sets a justification aside at the end of a row, small and grey, in
+% parentheses. It's for where a label above the relation (the starred forms
+% above) won't do: the relation is a plain =, or the reason is too long.
+%   a = b \aside{\cref{lemma:foo}}
+% In a chain the aside belongs to the relation that ends the row, and \wrap
+% takes it as an optional argument:
+%   a \wrap[\cref{lemma:foo}]{=} b    is    a = \aside{\cref{lemma:foo}} \\ & = b
+% The argument is text, as for those labels: \cref works in it, math goes in
+% $...$.
+\newcommand*{\aside}[1]{\quad\text{\scriptsize\color{Silver}(#1)}}
+\NewDocumentCommand{\wrap}{o m}{#2 \IfValueT{#1}{\aside{#1}} \\ & #2}
+\newcommand{\olsi}[1]{\,\overline{\!{#1}}}
+\endinput

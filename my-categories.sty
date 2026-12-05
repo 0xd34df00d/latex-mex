@@ -1,0 +1,244 @@
+% my-categories: category-theory notation and diagram macros for my notes.
+%
+% Options, to follow the conventions of a book:
+%   cat=<style>      generic categories: \cat{C}, \catA, \catB, ...  [script]
+%   scat=<style>     small categories: \scat{I}, \scatA, \scatI, ...   [bold]
+%   thecat=<style>   named categories: \Set, \Grp, \Cat, ...          [bold]
+% where <style> is script, bold, sans or italic. For Awodey, say,
+%   \usepackage[cat=bold]{my-categories}
+%   \renewcommand*{\Set}{\thecat{Sets}}
+% These three can be changed later too: \SetKeys[my-categories]{cat=bold}.
+%   literal=false    leaves the script capitals typed in maths alone.
+% Otherwise 𝒜, ℬ, 𝒞, ... in maths mean \cat{A}, \cat{B}, \cat{C}, ..., so they
+% take the cat style as well. A script letter that isn't a category is then
+% written \mathcal{R}, which stays script in every style.
+\NeedsTeXFormat{LaTeX2e}[2022-11-01]
+\ProvidesPackage{my-categories}[2026/12/03 Category-theory notation]
+\RequirePackage{amsmath}
+\RequirePackage{adjustbox}
+\RequirePackage{tikz-cd}
+
+% The alphabet each kind of category is set in.
+\newcommand*{\mycat@cat}{\mathcal}
+\newcommand*{\mycat@scat}{\mathbf}
+\newcommand*{\mycat@thecat}{\mathbf}
+\newcommand*{\mycat@style@script}{\mathcal}
+\newcommand*{\mycat@style@bold}{\mathbf}
+\newcommand*{\mycat@style@sans}{\mathsf}
+\newcommand*{\mycat@style@italic}{\mathit}
+\newcommand*{\mycat@setstyle}[2]{%
+  \ifcsname mycat@style@#2\endcsname
+    \expandafter\let\expandafter#1\csname mycat@style@#2\endcsname
+  \else
+    \PackageError{my-categories}{Unknown category style `#2'}
+      {The styles are script, bold, sans and italic.}%
+  \fi}
+\newif\ifmycat@literal
+\mycat@literaltrue
+\DeclareKeys[my-categories]{
+  cat.code      = \mycat@setstyle\mycat@cat{#1},
+  scat.code     = \mycat@setstyle\mycat@scat{#1},
+  thecat.code   = \mycat@setstyle\mycat@thecat{#1},
+  literal.if    = mycat@literal,
+  literal.usage = preamble
+}
+\ProcessKeyOptions[my-categories]
+
+% A script capital typed in maths is made math active, standing for \cat of its
+% letter. That's done as the document starts, after unicode-math has set the
+% mathcodes of its fonts.
+\newcommand*{\mycat@literalchar}[2]{%
+  \begingroup
+  \lccode`\~=`#2\relax
+  \lowercase{\endgroup\gdef~}{\cat{#1}}%
+  \global\mathcode`#2="8000\relax}
+\AddToHook{begindocument/end}{%
+  \ifmycat@literal
+    \mycat@literalchar A𝒜\mycat@literalchar Bℬ\mycat@literalchar C𝒞\mycat@literalchar D𝒟%
+    \mycat@literalchar Eℰ\mycat@literalchar Fℱ\mycat@literalchar G𝒢\mycat@literalchar Hℋ%
+    \mycat@literalchar Iℐ\mycat@literalchar J𝒥\mycat@literalchar K𝒦\mycat@literalchar Lℒ%
+    \mycat@literalchar Mℳ\mycat@literalchar N𝒩\mycat@literalchar O𝒪\mycat@literalchar P𝒫%
+    \mycat@literalchar Q𝒬\mycat@literalchar Rℛ\mycat@literalchar S𝒮\mycat@literalchar T𝒯%
+    \mycat@literalchar U𝒰\mycat@literalchar V𝒱\mycat@literalchar W𝒲\mycat@literalchar X𝒳%
+    \mycat@literalchar Y𝒴\mycat@literalchar Z𝒵%
+  \fi}
+
+\newcommand{\op}[1]{{#1}^{\text{op}}}
+\newcommand{\cat}[1]{{\mycat@cat{#1}}}
+\newcommand*{\catA}{\cat{A}}
+\newcommand*{\catB}{\cat{B}}
+\newcommand*{\catC}{\cat{C}}
+\newcommand*{\catL}{\cat{L}}
+
+\newcommand{\scat}[1]{{\mycat@scat{#1}}}
+\newcommand*{\scatA}{\scat{A}}
+\newcommand*{\scatB}{\scat{B}}
+\newcommand*{\scatI}{\scat{I}}
+
+\newcommand*{\Power}{\mathcal{P}}
+
+\DeclareMathOperator{\dom}{dom}
+\DeclareMathOperator{\cod}{cod}
+\DeclareMathOperator{\Image}{Im}
+\DeclareMathOperator{\eq}{eq}
+\DeclareMathOperator{\coeq}{coeq}
+
+\newcommand{\func}[1]{\mathit{#1}}
+\newcommand{\arradj}[1]{\olsi{#1}}
+\newcommand{\dual}[1]{\olsi{#1}}
+
+\newcommand{\thecat}[1]{\mycat@thecat{#1}}
+\newcommand*{\FinSet}{\thecat{FinSet}}
+\newcommand*{\Set}{\thecat{Set}}
+\newcommand*{\Par}{\thecat{Par}}
+\newcommand*{\Top}{\thecat{Top}}
+\newcommand*{\Haus}{\thecat{Haus}}
+\newcommand*{\Grp}{\thecat{Grp}}
+\newcommand*{\Mon}{\thecat{Mon}}
+\newcommand*{\Ab}{\thecat{Ab}}
+\newcommand*{\Mat}{\thecat{Mat}}
+\newcommand*{\Cat}{\thecat{Cat}}
+\newcommand*{\CAT}{\thecat{CAT}}
+\newcommand*{\Vect}{\thecat{Vect}}
+\newcommand*{\Ring}{\thecat{Ring}}
+\newcommand*{\FDVect}{\thecat{FDVect}}
+\newcommand*{\CRing}{\thecat{CRing}}
+\newcommand{\TPSh}[1]{{\thecat{TPSh}_{#1}}}
+\newcommand*{\Hom}{\mathbf{Hom}}
+
+\newcommand*{\ev}{{\mathop{\func{ev}}}}
+\DeclareMathOperator*{\colim}{colim}
+\DeclareMathOperator{\Lan}{Lan}
+\DeclareMathOperator{\Ran}{Ran}
+\DeclareMathOperator{\Ob}{Ob}
+\DeclareMathOperator{\Ar}{Ar}
+\DeclareMathOperator{\SubClass}{Sub}
+
+\newcommand*{\quotset}[2]{{{#1} / {#2}}}
+\newcommand*{\quotsetr}[1]{\quotset{#1}{\sim}}
+
+\newcommand{\F}[1]{\ensuremath{\mathop{}\!#1}}
+\newcommand{\Ff}[1]{\mathop{#1}}
+\newcommand*{\FC}{{\F{C}}}
+\newcommand*{\FD}{{\F{D}}}
+\newcommand*{\FF}{{\F{F}}}
+\newcommand*{\FH}{{\F{H}}}
+\newcommand*{\FJ}{{\F{J}}}
+\newcommand*{\FG}{{\F{G}}}
+\newcommand*{\FK}{{\F{K}}}
+\newcommand*{\FP}{{\F{P}}}
+\newcommand*{\FR}{{\F{R}}}
+\newcommand*{\FS}{{\F{S}}}
+\newcommand*{\FU}{{\F{U}}}
+\newcommand*{\FW}{{\F{W}}}
+\newcommand*{\FX}{{\F{X}}}
+\newcommand*{\FY}{{\F{Y}}}
+\newcommand*{\Sub}{{\F{\mathrm{Sub}}}}
+\newcommand*{\Cone}{{\F{\mathrm{Cone}}}}
+
+\newcommand*{\init}{I}
+\newcommand*{\term}{T}
+
+\newcommand*{\pl}{{\pi_l}}
+\newcommand*{\pr}{{\pi_r}}
+
+\newcommand{\adjdia}[4]{\begin{tikzcd}[column sep = 0.8em, ampersand replacement=\&, cramped]
+{#1} \arrow[rr, "#3", shift left] \& \adjustbox{scale=0.5, rotate=-90, raise=0.45em}{$\dashv$} \& {#2} \arrow[ll, "#4", shift left]
+\end{tikzcd}}
+
+\newcommand{\comma}[2]{{#1}\!\downarrow\!{#2}}
+
+\newcommand*{\chasetopright}{\adjustbox{scale = 0.3, raise = 0.2em}{%
+\tikzcd[cramped, ampersand replacement=\&]
+  \arrow[r] \& \arrow[d] \\
+            \& {}
+\endtikzcd
+}}
+\newcommand*{\chaseleftbottom}{\adjustbox{scale = 0.3, raise = 0.2em}{%
+\tikzcd[cramped, ampersand replacement=\&]
+  \arrow[d] \& {} \\
+  \arrow[r] \& {}
+\endtikzcd
+}}
+\newcommand*{\chaseright}{\adjustbox{scale = 0.3, raise = 0.2em}{%
+\tikzcd[cramped, ampersand replacement=\&]
+  \arrow[r] \& {}
+\endtikzcd
+}}
+\newcommand*{\chaselefturdiag}{\adjustbox{scale = 0.3, raise = 0.2em}{%
+\tikzcd[cramped, ampersand replacement=\&]
+  \arrow[d] \& {} \\
+  \arrow[ur] \& {}
+\endtikzcd
+}}
+
+\newcommand*{\arrpair}[4]{%
+\begin{tikzcd}[cramped, ampersand replacement = \&]
+  {#1} \arrow[r, "{#3}", shift left] \arrow[r, "{#4}"', shift right] \& {#2}
+\end{tikzcd}
+}
+
+\newcommand*{\ntcell}[5]{%
+\adjustbox{valign=c, trim=0pt 0.5em 0pt 0.5em}{%
+\begin{tikzcd}[cramped, ampersand replacement = \&, row sep = 1pt]
+    \& {} \& \\
+{#1} \ar[bend left=20]{rr}{#3} \arrow[bend right=20]{rr}[swap]{#4}
+    \&    \& {#2} \\
+    \& {} \&
+    \ar[Rightarrow, from=1-2, to=3-2, xshift=-2pt]
+        {}{#5}
+\end{tikzcd}
+}
+}
+
+\newcommand*{\pbsym}{\arrow[dr, phantom, "\scalebox{1}{$\lrcorner$}" , pos = 0]}
+
+\tikzcdset{uni-arrow/.style={}}
+\newcommand{\pbuninodes}[4]{%
+  |[alias=uni-dom]| {#1}
+    \arrow[rrd, "{#2}", bend left=20]
+    \arrow[rdd, "{#3}"', bend right]
+    \arrow[rd, "{#4}" description, dotted, uni-arrow] \&[-1.5em] \& \\[-1.5em]
+}
+
+\newcommand{\pbsquarenodes}[8]{%
+  \& |[alias=pb-ul]| {#1} \arrow[d, "{#4}"'] \arrow[r, "{#2}"] \& |[alias=pb-ur]| {#3} \arrow[d, "{#5}"] \\
+  \& |[alias=pb-ll]| {#6} \arrow[r, "{#7}"']                   \& |[alias=pb-lr]| {#8}
+}
+
+\newcommand{\pbfullsq}[8]{%
+  \begin{tikzcd}[column sep = large, row sep = large, ampersand replacement = \&]
+  \pbuninodes
+    {\origa}{\origb}
+    {\origc}{\origd}
+  \pbsquarenodes
+        {#1}{#2}{#3}
+        {#4}    {#5}
+        {#6}{#7}{#8}
+  \end{tikzcd}%
+}
+\newcommand{\pbfull}[4]{%
+  \def\origa{#1}%
+  \def\origb{#2}%
+  \def\origc{#3}%
+  \def\origd{#4}%
+  \pbfullsq
+}
+
+\tikzcdset{
+  pbsq-arrow/.style={},
+  pbsq-arrow-top/.style={},
+  pbsq-arrow-right/.style={},
+  pbsq-arrow-bottom/.style={},
+  pbsq-arrow-left/.style={}
+}
+\newcommand{\pbsquare}[9][column sep = large, row sep = large]{%
+  \begin{tikzcd}[#1, ampersand replacement = \&]
+  {#2} \pbsym \ar[d, "{#5}"', pbsq-arrow, pbsq-arrow-left]
+              \ar[r, "{#3}",  pbsq-arrow, pbsq-arrow-top]   \&
+  {#4}        \ar[d, "{#6}",  pbsq-arrow, pbsq-arrow-right] \\
+  {#7}        \ar[r, "{#8}"', pbsq-arrow, pbsq-arrow-bottom] \&
+  {#9}
+  \end{tikzcd}%
+}
+\endinput

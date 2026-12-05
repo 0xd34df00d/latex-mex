@@ -1,0 +1,147 @@
+\NeedsTeXFormat{LaTeX2e}[2021-06-01]
+\ProvidesPackage{proofpopup}[2026/09/21 v1.0 Proof verifications on PDF layers]
+% Local helper supplied with proof-popup-demo.tex; not a CTAN package.
+% Put this file beside your .tex file and add \usepackage{proofpopup}.
+% Add \ProofPopupsInline in the preamble for a normal printable edition.
+% Reusable proofpopup environment. Requires a current LaTeX format.
+% Popups are real PDF optional-content layers, not PDF comments or JavaScript.
+\RequirePackage{xcolor}
+\RequirePackage{xparse}
+\RequirePackage{ocgx2}
+\RequirePackage{zref-abspage}
+
+\newif\ifpp@inline
+\newcommand*\ProofPopupsInline{\pp@inlinetrue}
+\newcommand*\ProofPopupsInteractive{\pp@inlinefalse}
+\newcommand*\ProofPopupWidth{0.78\textwidth}
+\newcommand*\ProofPopupFont{\small}
+\colorlet{proofpopuplink}{blue!50!black}
+\newcounter{pp@count}
+
+% A hidden layer hides only page content, not the annotations over it, so
+% hyperref's links (\ref, \cref, \href, ...) in a popup need the layer's /OC
+% entry, like ocgx2's own [Close] link, or they stay visible and clickable.
+% hyperref's PDF drivers put \Hy@setpdfhighlight into every link annotation.
+\newcommand*\pp@layerlinks{%
+  \let\pp@sethighlight\Hy@setpdfhighlight
+  \def\Hy@setpdfhighlight{\pp@sethighlight\ocgbase@insert@oc}}
+
+% Conversely, an open popup doesn't cover the links of its page: they keep
+% drawing their borders over it and stay clickable. So the page's links without
+% an /OC entry of their own, [Title] ones included, get one hiding them while
+% any popup on the page is open. A link's page is known only at shipout, so
+% LuaTeX adds the entry to the finished page's link nodes; other engines leave
+% such links active.
+\ifdefined\directlua
+  \directlua{
+    proofpopup = {page_ocgs = {}}
+    local hlist, vlist = node.id('hlist'), node.id('vlist')
+    local whatsit = node.id('whatsit')
+    local start_link = node.subtype('pdf_start_link')
+    local function hide_links(head, oc)
+      for n in node.traverse(head) do
+        if n.id == hlist or n.id == vlist then
+          hide_links(n.head, oc)
+        elseif n.id == whatsit and n.subtype == start_link then
+          local attr = n.link_attr or ''
+          local data = n.action and n.action.data or ''
+          if not (attr .. data):find('/OC *<<') then
+            n.link_attr = attr .. oc
+          end
+        end
+      end
+    end
+    luatexbase.add_to_callback('pre_shipout_filter', function(page)
+      if next(proofpopup.page_ocgs) then
+        hide_links(page, '/OC<</Type/OCMD/OCGs['
+          .. table.concat(proofpopup.page_ocgs, ' ') .. ']/P/AllOff>>')
+        proofpopup.page_ocgs = {}
+      end
+      return true
+    end, 'proofpopup')
+  }
+  % #1: ID of a popup shown on the page being shipped out.
+  \newcommand*\pp@coverlinks[1]{%
+    \directlua{table.insert(proofpopup.page_ocgs,
+      '\csname pp@ocg@#1\endcsname')}}
+\else
+  \newcommand*\pp@coverlinks[1]{}
+\fi
+
+% #1: frozen numeric ID; #2: title (plain text); #3: LaTeX body.
+\newcommand\pp@make[3]{%
+  \expandafter\newsavebox\csname pp@box@#1\endcsname
+  % Typeset now: local macros and equation counters keep their source context.
+  % The saved box is painted only when its anchor's actual page ships out.
+  \global\setbox\csname pp@box@#1\endcsname=\hbox{%
+    \begingroup
+    \setlength{\fboxsep}{12pt}%
+    \setlength{\fboxrule}{0.45pt}%
+    \begin{ocg}[printocg=never,radiobtngrps=proofpopups]
+      {#2}{pp-#1}{0}%
+      \expandafter\xdef\csname pp@ocg@#1\endcsname{\ocgbase@last@ocg}%
+      \pp@layerlinks
+      \fcolorbox{black!40}{white}{%
+        \begin{minipage}{\ProofPopupWidth}
+          \ProofPopupFont
+          \setlength{\parindent}{0pt}%
+          \setlength{\parskip}{0.5em}%
+          \textbf{#2}\hfill
+          \hideocg{pp-#1}{%
+            \textcolor{proofpopuplink}{\footnotesize\sffamily[Close]}}%
+          \par\smallskip
+          {\color{black!25}\hrule height 0.3pt}%
+          \smallskip
+          #3\par
+        \end{minipage}%
+      }%
+    \end{ocg}%
+    \endgroup
+  }%
+  % A popup is one unbreakable panel; report oversize bodies instead of clipping.
+  \ifdim\dimexpr\ht\csname pp@box@#1\endcsname
+                 +\dp\csname pp@box@#1\endcsname\relax
+          >\dimexpr\paperheight-30mm\relax
+    \PackageError{proofpopup}{Popup #1 is too tall for the page}%
+      {Shorten this verification, increase ProofPopupWidth, or use
+       \string\ProofPopupsInline.}%
+  \fi
+  \ifdim\wd\csname pp@box@#1\endcsname
+          >\dimexpr\paperwidth-20mm\relax
+    \PackageError{proofpopup}{Popup #1 is too wide for the page}%
+      {Reduce ProofPopupWidth.}%
+  \fi
+  % Unlike AddToHookNext, this follows the link if a page break moves it.
+  % The hook origin is the page's top-left corner; negative y goes down.
+  \AddToHook{shipout/foreground}[proofpopup-#1]{%
+    \ifnum\zref@extractdefault{pp-anchor-#1}{abspage}{0}%
+        =\ReadonlyShipoutCounter\relax
+      \pp@coverlinks{#1}%
+      \put(0.5\paperwidth,-0.5\paperheight){%
+        \makebox(0,0){\usebox{\csname pp@box@#1\endcsname}}}%
+    \fi
+  }%
+  % Keep the anchor and clickable label in the very same, unbreakable box.
+  \leavevmode\mbox{%
+    \zref@labelbyprops{pp-anchor-#1}{abspage}%
+    \showocg{pp-#1}{%
+      \textcolor{proofpopuplink}{\small\sffamily[#2]}}}%
+}
+
+% Usage: \begin{proofpopup}[Functoriality] ... \end{proofpopup}
+% Titles should be short plain text. Bodies support paragraphs and normal math,
+% including align/align*, but not literal verbatim environments or \verb.
+% Use in ordinary document text, not moving arguments (headings/captions/TOC).
+\NewDocumentEnvironment{proofpopup}{O{Verification}+b}{%
+  \ifpp@inline
+    \begin{quote}
+      \ProofPopupFont
+      \textbf{#1.}\enspace #2\par
+    \end{quote}%
+  \else
+    \stepcounter{pp@count}%
+    \edef\pp@id{\arabic{pp@count}}%
+    \expandafter\pp@make\expandafter{\pp@id}{#1}{#2}%
+  \fi
+}{\ignorespacesafterend}
+\endinput
